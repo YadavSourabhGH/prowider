@@ -12,8 +12,13 @@ export default async function TestToolsPage() {
   if (session.role !== "admin") {
     return (
       <>
-        <h1>Test tools</h1>
-        <div className="notice warn">
+        <div className="page-head">
+          <div>
+            <h1>Test tools</h1>
+            <p className="lede">This page runs payments, retries and bulk lead generation.</p>
+          </div>
+        </div>
+        <div className="notice">
           This page is limited to the admin account. Sign in as <code>admin@prowider.test</code> to use
           it. Provider accounts cannot trigger payments or retries.
         </div>

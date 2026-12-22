@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 
 type ProviderCard = {
   id: number;
@@ -51,6 +52,10 @@ function when(iso: string) {
   });
 }
 
+function jobNumber(id: number) {
+  return `#${String(id).padStart(4, "0")}`;
+}
+
 export default function DashboardClient({
   sessionName,
   role,
@@ -60,6 +65,7 @@ export default function DashboardClient({
   role: "admin" | "provider";
   providerId: number | null;
 }) {
+  const router = useRouter();
   const [data, setData] = useState<Payload | null>(null);
   const [query, setQuery] = useState("");
   const [service, setService] = useState("");
@@ -126,119 +132,188 @@ export default function DashboardClient({
     };
   }, [load]);
 
+  async function signOut() {
+    await fetch("/api/logout", { method: "POST" });
+    router.push("/login");
+    router.refresh();
+  }
+
   if (!data) {
     return (
       <>
-        <h1>Provider dashboard</h1>
-        <p className="muted">Loading leads...</p>
+        <div className="page-head">
+          <div>
+            <h1>Provider dashboard</h1>
+            <p className="lede">Loading the ledger...</p>
+          </div>
+        </div>
       </>
     );
   }
 
   return (
     <>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
+      <div className="page-head">
         <div>
           <h1>Provider dashboard</h1>
-          <p className="muted small" style={{ marginBottom: 4 }}>
+          <p className="lede">
             Signed in as {sessionName}
-            {role === "admin" ? " (admin)" : ""}. Quota window {data.period} (IST).
+            {role === "admin" ? ", admin" : ""}. Quota window {data.period} in Asia/Kolkata time.
           </p>
         </div>
-        <div className="small muted">
-          <span className={`tag ${live === "live" ? "ok" : live === "polling" ? "warn" : ""}`}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14, paddingBottom: 4 }}>
+          <span className={`live ${live === "live" ? "on" : live === "polling" ? "poll" : ""}`}>
+            <i />
             {live === "live" ? "live" : live === "polling" ? "polling" : "connecting"}
-          </span>{" "}
-          {lastUpdate ? `updated ${lastUpdate}` : ""}
-          <form action="/api/logout" method="post" style={{ display: "inline", marginLeft: 12 }}>
-            <button className="secondary" style={{ padding: "2px 8px", fontSize: "0.8rem" }} type="submit">
-              Sign out
-            </button>
-          </form>
+            {lastUpdate ? `, ${lastUpdate}` : ""}
+          </span>
+          <button type="button" className="secondary small-btn" onClick={signOut}>
+            Sign out
+          </button>
         </div>
       </div>
 
-      <div className="grid" style={{ marginBottom: 20 }}>
-        <div className="stat">
-          <strong>{data.totals.leads}</strong>
-          <span className="small muted">enquiries stored</span>
+      <div className="figures">
+        <div>
+          <b>{data.totals.leads}</b>
+          <span>enquiries stored</span>
         </div>
-        <div className="stat">
-          <strong>{data.totals.allocated}</strong>
-          <span className="small muted">distributed</span>
+        <div>
+          <b>{data.totals.allocated}</b>
+          <span>distributed</span>
         </div>
-        <div className="stat">
-          <strong>{data.pendingAllocations}</strong>
-          <span className="small muted">waiting for allocation</span>
+        <div>
+          <b>{data.pendingAllocations}</b>
+          <span>waiting for allocation</span>
         </div>
-        <div className="stat">
-          <strong>{data.failedNotifications}</strong>
-          <span className="small muted">failed notifications</span>
-        </div>
-      </div>
-
-      <h2>Providers</h2>
-      <div className="grid" style={{ marginBottom: 24 }}>
-        {data.providers.map((provider) => {
-          const percent = Math.min(100, Math.round((provider.used / provider.quota) * 100));
-          const mine = providerId === provider.id;
-          return (
-            <div key={provider.id} className="provider-card" style={mine ? { borderColor: "#2f5d50" } : undefined}>
-              <header>
-                <strong>{provider.name}</strong>
-                <span className={`tag ${provider.isActive ? "ok" : "bad"}`}>{provider.isActive ? "active" : "inactive"}</span>
-              </header>
-              <div className="small muted">
-                {provider.code} · quota {provider.used}/{provider.quota} used this month
-              </div>
-              <div className="quota-bar">
-                <span className={provider.remaining === 0 ? "full" : ""} style={{ width: `${percent}%` }} />
-              </div>
-              <div className="small">
-                Remaining {provider.remaining} · {provider.totalAssigned} leads all time ·{" "}
-                {provider.subscription === "active" ? <span className="tag ok">subscribed</span> : <span className="tag">free</span>}
-              </div>
-              <div className="stack small" style={{ marginTop: 10 }}>
-                {provider.recentLeads.length === 0 && <span className="muted">No leads yet.</span>}
-                {provider.recentLeads.map((lead) => (
-                  <div key={lead.id}>
-                    <span className="muted">{when(lead.createdAt)}</span> · {lead.customerName} ({lead.city}) ·{" "}
-                    {lead.service}
-                  </div>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      <h2>Enquiries</h2>
-      <div className="toolbar">
-        <div className="field">
-          <label htmlFor="q">Search</label>
-          <input id="q" value={query} onChange={(event) => { setPage(1); setQuery(event.target.value); }} placeholder="name, mobile, city, text" />
-        </div>
-        <div className="field">
-          <label htmlFor="service">Service</label>
-          <select id="service" value={service} onChange={(event) => { setPage(1); setService(event.target.value); }}>
-            <option value="">All services</option>
-            {data.services.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="small muted" style={{ paddingBottom: 8 }}>
-          {data.leads.total} result{data.leads.total === 1 ? "" : "s"}
+        <div>
+          <b>{data.failedNotifications}</b>
+          <span>failed notifications</span>
         </div>
       </div>
 
-      <div className="panel" style={{ padding: 0 }}>
+      <section className="sheet">
+        <div className="sheet-title">
+          <h2>Providers this month</h2>
+          <span className="note">ten leads each, counted in provider_usage</span>
+        </div>
         <div className="table-scroll">
           <table>
             <thead>
               <tr>
+                <th>Provider</th>
+                <th>State</th>
+                <th>Leads used</th>
+                <th>Left</th>
+                <th>All time</th>
+                <th>Plan</th>
+                <th>Latest leads</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.providers.map((provider) => {
+                const mine = providerId === provider.id;
+                return (
+                  <tr key={provider.id} className={mine ? "mine" : undefined}>
+                    <td>
+                      <div className="provider-name">{provider.name}</div>
+                      <div className="provider-meta">
+                        {provider.code} {provider.email}
+                      </div>
+                    </td>
+                    <td>
+                      <span className={`stamp ${provider.isActive ? "ok" : "bad"}`}>
+                        {provider.isActive ? "active" : "inactive"}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="cells" aria-hidden="true">
+                        {Array.from({ length: provider.quota }).map((_, index) => (
+                          <i
+                            key={index}
+                            className={`${index < provider.used ? "on" : ""} ${provider.remaining === 0 ? "at-limit" : ""}`}
+                          />
+                        ))}
+                      </div>
+                      <div className="provider-meta" style={{ marginTop: 4 }}>
+                        {provider.used} / {provider.quota}
+                        {provider.remaining === 0 ? ", full" : ""}
+                      </div>
+                    </td>
+                    <td className="num">{provider.remaining}</td>
+                    <td className="num">{provider.totalAssigned}</td>
+                    <td>
+                      {provider.subscription === "active" ? (
+                        <span className="stamp ok">subscribed</span>
+                      ) : (
+                        <span className="stamp">free</span>
+                      )}
+                    </td>
+                    <td>
+                      <div className="recent">
+                        {provider.recentLeads.length === 0 && <span>No leads yet.</span>}
+                        {provider.recentLeads.map((lead) => (
+                          <span key={lead.id} title={`${lead.customerName} (${lead.city}) - ${lead.service}`}>
+                            {when(lead.createdAt)} {lead.customerName}, {lead.service}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="sheet">
+        <div className="sheet-title">
+          <h2>Enquiries</h2>
+          <span className="note">newest first, three providers each</span>
+        </div>
+
+        <div className="toolbar">
+          <div className="field">
+            <label htmlFor="q">Search</label>
+            <input
+              id="q"
+              value={query}
+              onChange={(event) => {
+                setPage(1);
+                setQuery(event.target.value);
+              }}
+              placeholder="name, mobile, city, text"
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="service">Service</label>
+            <select
+              id="service"
+              value={service}
+              onChange={(event) => {
+                setPage(1);
+                setService(event.target.value);
+              }}
+            >
+              <option value="">All services</option>
+              {data.services.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="count">
+            {data.leads.total} result{data.leads.total === 1 ? "" : "s"}
+          </div>
+        </div>
+
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Job</th>
                 <th>Received</th>
                 <th>Customer</th>
                 <th>Mobile</th>
@@ -246,33 +321,36 @@ export default function DashboardClient({
                 <th>Service</th>
                 <th>Requirement</th>
                 <th>Sent to</th>
-                <th>Status</th>
+                <th>State</th>
               </tr>
             </thead>
             <tbody>
               {data.leads.rows.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="muted">
+                  <td colSpan={9} className="muted">
                     No enquiries match this search.
                   </td>
                 </tr>
               )}
               {data.leads.rows.map((lead) => (
                 <tr key={lead.id}>
-                  <td className="small muted">{when(lead.createdAt)}</td>
+                  <td className="num">{jobNumber(lead.id)}</td>
+                  <td className="num muted">{when(lead.createdAt)}</td>
                   <td>{lead.customerName}</td>
-                  <td>{lead.mobile}</td>
+                  <td className="num">{lead.mobile}</td>
                   <td>{lead.city}</td>
-                  <td>{lead.service}</td>
+                  <td className="small svc">{lead.service}</td>
                   <td className="small">{lead.description}</td>
-                  <td className="small">{lead.providers.length > 0 ? lead.providers.join(", ") : "-"}</td>
+                  <td className="small sent">{lead.providers.length > 0 ? lead.providers.join(", ") : "-"}</td>
                   <td>
                     {lead.status === "allocated" ? (
-                      <span className="tag ok">allocated</span>
+                      <span className="stamp ok">allocated</span>
                     ) : (
                       <>
-                        <span className="tag warn">pending</span>
-                        <div className="small muted">{lead.pendingReason}</div>
+                        <span className="stamp warn">parked</span>
+                        <div className="tiny muted" style={{ marginTop: 4, maxWidth: "26ch" }}>
+                          {lead.pendingReason}
+                        </div>
                       </>
                     )}
                   </td>
@@ -281,23 +359,24 @@ export default function DashboardClient({
             </tbody>
           </table>
         </div>
-      </div>
 
-      <div className="pager">
-        <button className="secondary" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1}>
-          Previous
-        </button>
-        <span className="muted small">
-          Page {data.leads.page} of {data.leads.pageCount}
-        </span>
-        <button
-          className="secondary"
-          onClick={() => setPage((current) => Math.min(data.leads.pageCount, current + 1))}
-          disabled={page >= data.leads.pageCount}
-        >
-          Next
-        </button>
-      </div>
+        <div className="pager">
+          <button type="button" className="secondary small-btn" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1}>
+            Previous
+          </button>
+          <span>
+            Page {data.leads.page} of {data.leads.pageCount}
+          </span>
+          <button
+            type="button"
+            className="secondary small-btn"
+            onClick={() => setPage((current) => Math.min(data.leads.pageCount, current + 1))}
+            disabled={page >= data.leads.pageCount}
+          >
+            Next
+          </button>
+        </div>
+      </section>
     </>
   );
 }
