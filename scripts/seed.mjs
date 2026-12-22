@@ -47,6 +47,9 @@ const PROVIDERS = [
   { code: "P8", name: "Provider 8", services: ["S2", "S3"] },
 ];
 
+// The address the sign-in page documents for each provider.
+const demoEmail = (code) => `provider${code.slice(1)}@prowider.test`;
+
 const RULES = [
   { service: "S1", mandatory: ["P1"], optional: ["P2", "P3", "P4"] },
   { service: "S2", mandatory: ["P5"], optional: ["P6", "P7", "P8"] },
@@ -161,7 +164,7 @@ async function main() {
       `INSERT INTO providers (code, name, email, is_active, monthly_quota)
        VALUES ($1, $2, $3, true, 10)
        ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, email = EXCLUDED.email`,
-      [provider.code, provider.name, `${provider.code.toLowerCase()}@prowider.test`],
+      [provider.code, provider.name, demoEmail(provider.code)],
     );
   }
 
@@ -188,12 +191,28 @@ async function main() {
     );
   }
 
+  // The sign-in page, README and assessment notes all document
+  // provider1@prowider.test ... provider8@prowider.test. Earlier runs of this
+  // script created the shorter p1@prowider.test form, which is why the
+  // documented logins did not exist on the live database. Rename any such row
+  // first so a provider never ends up with two accounts.
+  for (const provider of PROVIDERS) {
+    const legacyEmail = `${provider.code.toLowerCase()}@prowider.test`;
+    const documentedEmail = demoEmail(provider.code);
+    await client.query(
+      `UPDATE accounts SET email = $1
+        WHERE lower(email) = $2
+          AND NOT EXISTS (SELECT 1 FROM accounts WHERE lower(email) = $1)`,
+      [documentedEmail, legacyEmail],
+    );
+  }
+
   for (const provider of PROVIDERS) {
     await client.query(
       `INSERT INTO accounts (email, password_hash, display_name, role, provider_id)
        VALUES ($1, $2, $3, 'provider', $4)
        ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash`,
-      [`${provider.code.toLowerCase()}@prowider.test`, providerHash, provider.name, providerId.get(provider.code)],
+      [demoEmail(provider.code), providerHash, provider.name, providerId.get(provider.code)],
     );
   }
 
